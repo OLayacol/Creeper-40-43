@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "creeperclient",
+  "version": "${version}",
+  "name": "Creeper Client",
+  "description": "Cliente PvP del lado del jugador inspirado en Lunar Client: menu con tecla U, modulos HUD, movimiento y optimizacion.",
+  "authors": [ "Creeper Client" ],
+  "license": "All-Rights-Reserved",
+  "icon": "assets/creeperclient/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [ "com.creeperclient.CreeperClient" ]
+  },
+  "mixins": [ "creeperclient.mixins.json" ],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": ">=0.165.0"
+  }
+}
