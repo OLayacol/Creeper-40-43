@@ -1,0 +1,150 @@
+
+name: CREEPER CLIENT - Official Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: creeper-client-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Minecraft Fabric Client
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      # 1. Descargar el proyecto
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      # 2. Instalar Java
+      - name: Install Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # 3. Configurar Gradle y su caché
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # 4. Comprobar la estructura
+      - name: Validate project
+        shell: bash
+        run: |
+          set -e
+
+          echo "Checking Creeper Client..."
+
+          test -f gradlew
+          test -f gradle/wrapper/gradle-wrapper.properties
+          test -f gradle/wrapper/gradle-wrapper.jar
+
+          if [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
+            echo "ERROR: Gradle build file not found"
+            exit 1
+          fi
+
+          test -d src
+
+          echo "Project structure validated."
+
+      # 5. Dar permisos
+      - name: Prepare Gradle wrapper
+        run: chmod +x gradlew
+
+      # 6. Mostrar versiones
+      - name: Check Java and Gradle
+        run: |
+          java -version
+          ./gradlew --version
+
+      # 7. Compilar
+      - name: Build Creeper Client
+        shell: bash
+        run: |
+          set -o pipefail
+
+          ./gradlew clean build \
+            --no-daemon \
+            --stacktrace \
+            --warning-mode all \
+            2>&1 | tee gradle-build.log
+
+      # 8. Verificar los JAR
+      - name: Verify build output
+        shell: bash
+        run: |
+          set -e
+
+          if [ ! -d build/libs ]; then
+            echo "ERROR: build/libs was not created."
+            exit 1
+          fi
+
+          find build/libs -maxdepth 1 -type f -name "*.jar" -print
+
+          if ! find build/libs -maxdepth 1 -type f -name "*.jar" | grep -q .; then
+            echo "ERROR: No JAR was generated."
+            exit 1
+          fi
+
+          echo "Creeper Client JAR generated successfully."
+
+      # 9. Crear informe
+      - name: Generate build report
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        shell: bash
+        run: |
+          mkdir -p build/report
+
+          {
+            echo "# CREEPER CLIENT BUILD REPORT"
+            echo ""
+            echo "- Result: $RESULT"
+            echo "- Repository: $GITHUB_REPOSITORY"
+            echo "- Branch: $GITHUB_REF_NAME"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Java: 25"
+            echo "- Date: $(date -u)"
+            echo ""
+            echo "## Generated JAR files"
+            find build/libs -maxdepth 1 -type f -name "*.jar" 2>/dev/null || true
+          } > build/report/BUILD_REPORT.md
+
+      # 10. Subir el JAR
+      - name: Upload Creeper Client JAR
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CREEPER-CLIENT-0.4.3-${{ github.run_number }}
+          path: build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 30
+
+      # 11. Guardar informe y log incluso si falla
+      - name: Upload diagnostic files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CREEPER-CLIENT-BUILD-LOGS-${{ github.run_number }}
+          path: |
+            gradle-build.log
+            build/report/BUILD_REPORT.md
+          if-no-files-found: warn
+          retention-days: 30
